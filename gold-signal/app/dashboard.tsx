@@ -56,6 +56,11 @@ export function Dashboard({ initial }: { initial: Snapshot }) {
           现货接口暂时不可用，价格为上次样本，请以交易所为准。
         </div>
       )}
+      {!data.fundsLive && (
+        <div className="sample">
+          GLD 持仓和国内 ETF 申赎是截至 {data.gld.asOf} / {data.chinaEtf.asOf} 的快照，不是实时资金；今日结论按这份快照加实时金价。
+        </div>
+      )}
 
       <section className={`verdict ${data.today.tone}`} aria-live="polite">
         <div className="verdict-kicker">
@@ -92,7 +97,7 @@ export function Dashboard({ initial }: { initial: Snapshot }) {
           </b>
         </div>
         <div className="stat">
-          <span>GLD 持仓 · {data.gld.asOf}</span>
+          <span>GLD 持仓快照 · {data.gld.asOf}</span>
           <b>
             {fmt(data.gld.tonnes, 2)} 吨
             <span>
@@ -103,7 +108,7 @@ export function Dashboard({ initial }: { initial: Snapshot }) {
           </b>
         </div>
         <div className="stat">
-          <span>{data.chinaEtf.name} · {data.chinaEtf.asOf}</span>
+          <span>{data.chinaEtf.name} 快照 · {data.chinaEtf.asOf}</span>
           <b>
             连续赎回 {data.chinaEtf.consecutiveRedemptionDays} 日
           </b>

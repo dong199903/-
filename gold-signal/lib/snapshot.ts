@@ -50,48 +50,8 @@ async function fetchUsdCny(): Promise<number | null> {
   return num(data.rates?.CNY);
 }
 
-let lastSge: Snapshot["sge"] = null;
-let inflightSge: Promise<void> | null = null;
 let cached: { at: number; data: Snapshot } | null = null;
 const CACHE_MS = 15_000;
-
-function refreshSge(): void {
-  if (inflightSge) return;
-  inflightSge = fetchSge()
-    .then((value) => {
-      if (value) lastSge = value;
-    })
-    .catch(() => {
-      /* keep last */
-    })
-    .finally(() => {
-      inflightSge = null;
-    });
-}
-
-async function fetchSge(): Promise<Snapshot["sge"]> {
-  const data = (await getJson("https://www.sge.com.cn/graph/Dailyhq", {
-    method: "POST",
-    timeoutMs: 2500,
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-      Referer: "https://www.sge.com.cn/",
-      "X-Requested-With": "XMLHttpRequest",
-    },
-    body: "instid=Au99.99",
-  })) as { time?: Array<[string, number, number, number, number]> };
-  const row = data.time?.at(-1);
-  if (!row) return null;
-  const [date, a, b, c, d] = row;
-  const nums = [a, b, c, d].filter((x) => Number.isFinite(x));
-  if (nums.length < 4) return null;
-  return {
-    date,
-    close: b,
-    low: Math.min(...nums),
-    high: Math.max(...nums),
-  };
-}
 
 function evaluate(args: {
   spotUsd: number | null;
@@ -110,7 +70,7 @@ function evaluate(args: {
     {
       id: "inflow",
       ok: threeInflows,
-      text: `GLD 连续净流入 ${args.consecutiveInflow}/3 个交易日`,
+      text: `GLD 连续净流入 ${args.consecutiveInflow}/3 个交易日（资金快照，非实时）`,
     },
     {
       id: "support",
@@ -121,8 +81,8 @@ function evaluate(args: {
       id: "confirm",
       ok: flowConfirm,
       text: args.chinaRedeeming
-        ? "国内黄金 ETF 仍在净赎回，需赎回停住或当周 GLD 净流入"
-        : "国内赎回已打断",
+        ? "国内黄金 ETF 仍在净赎回，需赎回停住或当周 GLD 净流入（资金快照）"
+        : "国内赎回已打断（资金快照）",
     },
   ];
 
@@ -213,25 +173,24 @@ function buildToday(signal: Snapshot["signal"]): Snapshot["today"] {
 export async function buildSnapshot(): Promise<Snapshot> {
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.data;
 
-  refreshSge();
   const results = await Promise.allSettled([fetchSpotUsd(), fetchUsdCny()]);
 
   const spotUsd = results[0].status === "fulfilled" ? results[0].value : null;
   const usdCny = results[1].status === "fulfilled" ? results[1].value : null;
-  const sge = lastSge;
+  const sge = null;
 
   const live = spotUsd != null;
   const cnyPerGram =
     spotUsd != null && usdCny != null
       ? (spotUsd / GRAMS_PER_OZ) * usdCny
-      : sge?.close ?? null;
+      : null;
 
   const gld = {
     asOf: fallback.asOf,
     tonnes: fallback.tonnes,
     dayChangeTonnes: fallback.dayChangeTonnes,
     consecutiveInflowSessions: fallback.consecutiveInflowSessions,
-    source: "日更持仓（与买入信号同一口径，不是盘中价）",
+    source: `资金条件是 ${fallback.asOf} 的本地快照，不是实时持仓`,
   };
 
   const chinaEtf = {
@@ -252,6 +211,7 @@ export async function buildSnapshot(): Promise<Snapshot> {
     fetchedAt: new Date().toISOString(),
     live,
     sample: !live,
+    fundsLive: false,
     spotUsd,
     usdCny,
     cnyPerGram,

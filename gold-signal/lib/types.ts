@@ -2,6 +2,7 @@ export type Snapshot = {
   fetchedAt: string;
   live: boolean;
   sample: boolean;
+  fundsLive: boolean;
   spotUsd: number | null;
   usdCny: number | null;
   cnyPerGram: number | null;
