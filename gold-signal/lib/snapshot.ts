@@ -5,18 +5,23 @@ const GRAMS_PER_OZ = 31.1034768;
 const SUPPORT_USD = 3500;
 const RESISTANCE_USD = 3700;
 
-async function getJson(url: string, init?: RequestInit): Promise<unknown> {
+async function getJson(
+  url: string,
+  init?: RequestInit & { timeoutMs?: number },
+): Promise<unknown> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timeoutMs = init?.timeoutMs ?? 2500;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const { timeoutMs: _ignored, ...rest } = init ?? {};
     const res = await fetch(url, {
-      ...init,
+      ...rest,
       signal: controller.signal,
       cache: "no-store",
       headers: {
         Accept: "application/json",
         "User-Agent": "gold-signal/1.0",
-        ...(init?.headers ?? {}),
+        ...(rest.headers ?? {}),
       },
     });
     if (!res.ok) throw new Error(String(res.status));
@@ -45,9 +50,29 @@ async function fetchUsdCny(): Promise<number | null> {
   return num(data.rates?.CNY);
 }
 
+let lastSge: Snapshot["sge"] = null;
+let inflightSge: Promise<void> | null = null;
+let cached: { at: number; data: Snapshot } | null = null;
+const CACHE_MS = 15_000;
+
+function refreshSge(): void {
+  if (inflightSge) return;
+  inflightSge = fetchSge()
+    .then((value) => {
+      if (value) lastSge = value;
+    })
+    .catch(() => {
+      /* keep last */
+    })
+    .finally(() => {
+      inflightSge = null;
+    });
+}
+
 async function fetchSge(): Promise<Snapshot["sge"]> {
   const data = (await getJson("https://www.sge.com.cn/graph/Dailyhq", {
     method: "POST",
+    timeoutMs: 2500,
     headers: {
       "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
       Referer: "https://www.sge.com.cn/",
@@ -186,15 +211,14 @@ function buildToday(signal: Snapshot["signal"]): Snapshot["today"] {
 }
 
 export async function buildSnapshot(): Promise<Snapshot> {
-  const results = await Promise.allSettled([
-    fetchSpotUsd(),
-    fetchUsdCny(),
-    fetchSge(),
-  ]);
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.data;
+
+  refreshSge();
+  const results = await Promise.allSettled([fetchSpotUsd(), fetchUsdCny()]);
 
   const spotUsd = results[0].status === "fulfilled" ? results[0].value : null;
   const usdCny = results[1].status === "fulfilled" ? results[1].value : null;
-  const sge = results[2].status === "fulfilled" ? results[2].value : null;
+  const sge = lastSge;
 
   const live = spotUsd != null;
   const cnyPerGram =
@@ -224,7 +248,7 @@ export async function buildSnapshot(): Promise<Snapshot> {
     weekGldNet: gld.dayChangeTonnes,
   });
 
-  return {
+  const snapshot: Snapshot = {
     fetchedAt: new Date().toISOString(),
     live,
     sample: !live,
@@ -238,4 +262,6 @@ export async function buildSnapshot(): Promise<Snapshot> {
     signal,
     today: buildToday(signal),
   };
+  cached = { at: Date.now(), data: snapshot };
+  return snapshot;
 }

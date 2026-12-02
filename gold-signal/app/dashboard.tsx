@@ -25,7 +25,6 @@ export function Dashboard({ initial }: { initial: Snapshot }) {
         /* keep last */
       }
     };
-    tick();
     const id = window.setInterval(tick, 60000);
     return () => window.clearInterval(id);
   }, []);
