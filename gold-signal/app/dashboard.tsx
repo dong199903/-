@@ -25,6 +25,7 @@ export function Dashboard({ initial }: { initial: Snapshot }) {
         /* keep last */
       }
     };
+    tick();
     const id = window.setInterval(tick, 60000);
     return () => window.clearInterval(id);
   }, []);
@@ -41,10 +42,14 @@ export function Dashboard({ initial }: { initial: Snapshot }) {
 
   return (
     <div className="wrap">
-      <div className="kicker">日度资金条件 · 价格仅作对照</div>
+      <div className={`today-bar ${data.today.tone}`} role="status">
+        {data.today.label} · {data.today.headline}
+      </div>
+
+      <div className="kicker">每日提醒 · 北京时间</div>
       <h1>黄金信号台</h1>
       <p className="lead">
-        买入信号看 GLD 连续流入和国内申赎，不跟盘中每一跳。下面国内金价会刷新，结论仍按日更资金。
+        打开网站先看今天买不买。结论按日更资金条件，金价只作对照，不跟盘中每一跳。
       </p>
 
       {data.sample && (
@@ -52,6 +57,14 @@ export function Dashboard({ initial }: { initial: Snapshot }) {
           现货接口暂时不可用，价格为上次样本，请以交易所为准。
         </div>
       )}
+
+      <section className={`verdict ${data.today.tone}`} aria-live="polite">
+        <div className="verdict-kicker">
+          今日结论 · {data.today.label} · 条件 {data.today.met}/{data.today.total}
+        </div>
+        <h2>{data.today.headline}</h2>
+        <p className="verdict-detail">{data.today.detail}</p>
+      </section>
 
       <section className="hero">
         <div className={`badge ${data.signal.tier}`}>{data.signal.label}</div>

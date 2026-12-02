@@ -116,6 +116,75 @@ function evaluate(args: {
   return { tier: "none", label: "未达买入信号", checks };
 }
 
+function shanghaiCalendar(): { iso: string; label: string } {
+  const now = new Date();
+  const iso = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const label = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  }).format(now);
+  return { iso, label };
+}
+
+function buildToday(signal: Snapshot["signal"]): Snapshot["today"] {
+  const calendar = shanghaiCalendar();
+  const failed = signal.checks.filter((c) => !c.ok).map((c) => c.text);
+  const met = signal.checks.filter((c) => c.ok).length;
+  const total = signal.checks.length;
+  const base = { iso: calendar.iso, label: calendar.label, met, total };
+
+  if (signal.tier === "main") {
+    return {
+      ...base,
+      tone: "buy",
+      headline: "今天可以入手",
+      detail: "主仓三条都齐了。按约定买，仓位看下面计算器，不是投资建议。",
+    };
+  }
+  if (signal.tier === "probe") {
+    return {
+      ...base,
+      tone: "probe",
+      headline: "今天不要当主仓",
+      detail: failed.length
+        ? `最多试探小仓，主仓还缺：${failed.join("；")}`
+        : "第一档试探，不要一次性买满。",
+    };
+  }
+  if (signal.tier === "invalidated") {
+    return {
+      ...base,
+      tone: "stop",
+      headline: "今天不要买",
+      detail: "支撑没守住且资金仍在出，条件作废，重等新低。",
+    };
+  }
+  if (signal.tier === "late") {
+    return {
+      ...base,
+      tone: "stop",
+      headline: "今天不要追",
+      detail: "已经过热，等下一轮再看。",
+    };
+  }
+  return {
+    ...base,
+    tone: "wait",
+    headline: "今天不要入手",
+    detail: failed.length
+      ? `还没到约定买点：${failed.join("；")}`
+      : "三条未齐，继续等。",
+  };
+}
+
 export async function buildSnapshot(): Promise<Snapshot> {
   const results = await Promise.allSettled([
     fetchSpotUsd(),
@@ -167,5 +236,6 @@ export async function buildSnapshot(): Promise<Snapshot> {
     chinaEtf,
     levels: { supportUsd: SUPPORT_USD, resistanceUsd: RESISTANCE_USD },
     signal,
+    today: buildToday(signal),
   };
 }

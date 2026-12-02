@@ -33,4 +33,13 @@ export type Snapshot = {
     label: string;
     checks: Array<{ id: string; ok: boolean; text: string }>;
   };
+  today: {
+    iso: string;
+    label: string;
+    tone: "wait" | "probe" | "buy" | "stop";
+    headline: string;
+    detail: string;
+    met: number;
+    total: number;
+  };
 };
